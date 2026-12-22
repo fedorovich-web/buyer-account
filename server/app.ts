@@ -1,6 +1,8 @@
 import { createReadStream, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import fastifyCompress from '@fastify/compress';
+import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { OrderRepository } from './db/repository.js';
@@ -14,7 +16,21 @@ export interface BuildAppOptions {
   invoicePdfPath: string;
   staticDistDir?: string;
   logger?: boolean;
+  commentRateLimitMax?: number;
 }
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const startedAtMs = Date.now();
@@ -34,6 +50,22 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const app = Fastify({
     logger: options.logger ?? true,
+    trustProxy: true,
+  });
+
+  await app.register(fastifyCompress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip', 'deflate'],
+  });
+
+  await app.register(fastifyRateLimit, {
+    global: false,
+    errorResponseBuilder: (_request, context) => ({
+      statusCode: 429,
+      error: 'RATE_LIMITED',
+      message: `Слишком много запросов. Повторите через ${Math.ceil(context.ttl / 1000)} сек.`,
+    }),
   });
 
   app.addHook('onSend', async (_request, reply, payload) => {
@@ -41,6 +73,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     reply.header('X-Frame-Options', 'SAMEORIGIN');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     return payload;
   });
 
@@ -52,6 +85,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     repo,
     invoicePdfPath: resolve(options.invoicePdfPath),
     startedAtMs,
+    commentRateLimitMax: options.commentRateLimitMax ?? 12,
   });
 
   if (options.staticDistDir && existsSync(resolve(options.staticDistDir))) {

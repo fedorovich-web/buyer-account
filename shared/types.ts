@@ -20,6 +20,8 @@ export type ScenarioId =
 
 export type StatusTone = 'neutral' | 'info' | 'warning' | 'success';
 
+export type EventKind = 'system' | 'buyer_message' | 'audit';
+
 export interface PayerInfo {
   name: string;
   inn: string;
@@ -72,11 +74,12 @@ export interface ShippingGroup {
 export interface OrderActivityEvent {
   id: string;
   timestamp: string;
+  occurredAtIso?: string | null;
   actor: string;
   title: string;
   detail: string | null;
   tone: StatusTone;
-  kind?: 'system' | 'buyer_message';
+  kind: EventKind;
 }
 
 export interface CreateCommentRequest {

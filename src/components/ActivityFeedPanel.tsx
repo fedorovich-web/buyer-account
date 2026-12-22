@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Database, History, MessageSquarePlus, Send } from 'lucide-react';
-import type { OrderViewModel } from '../../shared/types.js';
+import type { OrderActivityEvent, OrderViewModel } from '../../shared/types.js';
 import { postOrderComment } from '../api/ordersClient.js';
 
 interface ActivityFeedPanelProps {
@@ -14,6 +14,20 @@ const QUICK_PROMPTS = [
   'Готовы оплатить предварительный счёт на 9 позиций сейчас, чтобы ускорить отгрузку.',
 ] as const;
 
+function formatEventDisplayTime(event: OrderActivityEvent): string {
+  if ((event.kind === 'buyer_message' || event.kind === 'audit') && event.occurredAtIso) {
+    const parsed = new Date(event.occurredAtIso);
+    if (!Number.isNaN(parsed.getTime())) {
+      const timeStr = parsed.toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return `Сегодня, ${timeStr}`;
+    }
+  }
+  return event.timestamp;
+}
+
 export function ActivityFeedPanel({
   order,
   onCommentCreated,
@@ -23,8 +37,7 @@ export function ActivityFeedPanel({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submitMessage = async () => {
     const trimmed = message.trim();
     if (trimmed.length < 2) {
       setFormError('Введите сообщение длиной не менее 2 символов');
@@ -42,6 +55,20 @@ export function ActivityFeedPanel({
       setFormError(err instanceof Error ? err.message : 'Не удалось отправить сообщение');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitMessage();
+  };
+
+  const handleTextareaKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (!isSubmitting && message.trim().length >= 2) {
+        void submitMessage();
+      }
     }
   };
 
@@ -69,6 +96,7 @@ export function ActivityFeedPanel({
           <ol className="space-y-4">
             {order.timeline.map((event, idx) => {
               const isBuyerMessage = event.kind === 'buyer_message';
+              const isAudit = event.kind === 'audit';
               return (
                 <li key={event.id} className="relative flex gap-3">
                   {idx < order.timeline.length - 1 && (
@@ -81,13 +109,15 @@ export function ActivityFeedPanel({
                     className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white ${
                       isBuyerMessage
                         ? 'bg-blue-600'
-                        : event.tone === 'success'
-                          ? 'bg-emerald-500'
-                          : event.tone === 'warning'
-                            ? 'bg-amber-500'
-                            : event.tone === 'info'
-                              ? 'bg-blue-500'
-                              : 'bg-slate-400'
+                        : isAudit
+                          ? 'bg-slate-400'
+                          : event.tone === 'success'
+                            ? 'bg-emerald-500'
+                            : event.tone === 'warning'
+                              ? 'bg-amber-500'
+                              : event.tone === 'info'
+                                ? 'bg-blue-500'
+                                : 'bg-slate-400'
                     }`}
                   />
                   <div
@@ -99,7 +129,12 @@ export function ActivityFeedPanel({
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                       <p className="text-xs font-semibold text-slate-900">{event.title}</p>
-                      <span className="text-[11px] text-slate-400">{event.timestamp}</span>
+                      <time
+                        dateTime={event.occurredAtIso ?? undefined}
+                        className="text-[11px] text-slate-400"
+                      >
+                        {formatEventDisplayTime(event)}
+                      </time>
                     </div>
                     <p className="mt-0.5 text-[11px] font-medium text-slate-500">{event.actor}</p>
                     {event.detail && (
@@ -149,8 +184,9 @@ export function ActivityFeedPanel({
                 setMessage(e.target.value);
                 if (formError) setFormError(null);
               }}
+              onKeyDown={handleTextareaKeyDown}
               maxLength={500}
-              placeholder="Например: можно ли подобрать аналог Sinikon для позиции №10?"
+              placeholder="Например: можно ли подобрать аналог Sinikon для позиции №10? (Ctrl+Enter)"
               aria-label="Сообщение менеджеру по заявке"
               className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
             />

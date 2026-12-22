@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   Clock3,
   CornerDownRight,
@@ -17,9 +18,14 @@ import {
 } from '../../shared/money.js';
 import type { OrderItem, OrderViewModel } from '../../shared/types.js';
 
+export interface JumpRequest {
+  itemId: number;
+  nonce: number;
+}
+
 interface OrderItemsSectionProps {
   order: OrderViewModel;
-  highlightedItemId: number | null;
+  jumpRequest: JumpRequest | null;
   onNotify: (message: string) => void;
 }
 
@@ -34,12 +40,46 @@ function shippingBadgeStyle(eta: string | null): string {
 
 export function OrderItemsSection({
   order,
-  highlightedItemId,
+  jumpRequest,
   onNotify,
 }: OrderItemsSectionProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [copiedSku, setCopiedSku] = useState<string | null>(null);
+  const [highlightedItemId, setHighlightedItemId] = useState<number | null>(null);
+  const [pendingScrollItemId, setPendingScrollItemId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    const { itemId } = jumpRequest;
+
+    setFilter('all');
+    setQuery('');
+    setHighlightedItemId(itemId);
+    setPendingScrollItemId(itemId);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedItemId((prev) => (prev === itemId ? null : prev));
+    }, 2500);
+
+    return () => {
+      window.clearTimeout(clearTimer);
+    };
+  }, [jumpRequest]);
+
+  useEffect(() => {
+    if (pendingScrollItemId === null || filter !== 'all' || query !== '') return;
+
+    const desktopRow = document.getElementById(`order-item-${pendingScrollItemId}`);
+    const mobileCard = document.getElementById(`order-item-mobile-${pendingScrollItemId}`);
+    const target =
+      desktopRow && desktopRow.offsetParent !== null ? desktopRow : mobileCard ?? desktopRow;
+
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setPendingScrollItemId(null);
+    }
+  }, [pendingScrollItemId, filter, query]);
 
   const isFiltered = filter !== 'all' || query.trim().length > 0;
 
@@ -97,10 +137,15 @@ export function OrderItemsSection({
                 Подобрано {order.matchedCount} из {order.totalCount}
               </span>
               {order.pendingCount > 0 && (
-                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-600/25">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-600/25">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
                   {order.pendingCount}{' '}
-                  {pluralizeRu(order.pendingCount, 'в подборе', 'в подборе', 'в подборе')}
+                  {pluralizeRu(
+                    order.pendingCount,
+                    'позиция в подборе',
+                    'позиции в подборе',
+                    'позиций в подборе',
+                  )}
                 </span>
               )}
             </div>
@@ -172,7 +217,7 @@ export function OrderItemsSection({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.2 font-mono text-[11px] tabular-nums ${
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
                       active
                         ? tab.id === 'pending' && tab.count > 0
                           ? 'bg-amber-100 text-amber-900'
@@ -240,7 +285,7 @@ export function OrderItemsSection({
                   <th className="py-3 px-3">Запрос клиента → Предложение поставщика</th>
                   <th className="w-24 py-3 px-3 text-right">Кол-во</th>
                   <th className="w-28 py-3 px-3 text-right">Цена</th>
-                  <th className="w-32 py-3 px-3 text-right">Сумма</th>
+                  <th className="w-36 py-3 px-3 text-right">Сумма</th>
                   <th className="w-44 py-3 pl-3 pr-6">Отгрузка</th>
                 </tr>
               </thead>
@@ -249,6 +294,7 @@ export function OrderItemsSection({
                   <DesktopItemRow
                     key={item.id}
                     item={item}
+                    orderTotalKopecks={order.matchedTotalKopecks}
                     isHighlighted={highlightedItemId === item.id}
                     copiedSku={copiedSku}
                     onCopySku={handleCopySku}
@@ -266,13 +312,7 @@ export function OrderItemsSection({
                       </span>
                       {visibleSummary.pendingCount > 0 && (
                         <span className="rounded-full bg-amber-100/90 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                          + {visibleSummary.pendingCount}{' '}
-                          {pluralizeRu(
-                            visibleSummary.pendingCount,
-                            'поз. без цены',
-                            'поз. без цены',
-                            'поз. без цены',
-                          )}
+                          + {visibleSummary.pendingCount} поз. без цены
                         </span>
                       )}
                     </div>
@@ -306,6 +346,7 @@ export function OrderItemsSection({
               <MobileItemCard
                 key={item.id}
                 item={item}
+                orderTotalKopecks={order.matchedTotalKopecks}
                 isHighlighted={highlightedItemId === item.id}
                 copiedSku={copiedSku}
                 onCopySku={handleCopySku}
@@ -397,14 +438,30 @@ export function OrderItemsSection({
 
 interface ItemRowProps {
   item: OrderItem;
+  orderTotalKopecks: number;
   isHighlighted: boolean;
   copiedSku: string | null;
   onCopySku: (sku: string) => void;
 }
 
-function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowProps) {
+function DesktopItemRow({
+  item,
+  orderTotalKopecks,
+  isHighlighted,
+  copiedSku,
+  onCopySku,
+}: ItemRowProps) {
   const isPending = item.status === 'pending';
   const sku = item.supplierSku;
+  const hasDifferentNaming =
+    !isPending &&
+    item.supplierName !== null &&
+    item.supplierName.trim().toLowerCase() !== item.clientName.trim().toLowerCase();
+
+  const costSharePct =
+    !isPending && item.lineTotalKopecks !== null && orderTotalKopecks > 0
+      ? Math.round((item.lineTotalKopecks / orderTotalKopecks) * 100)
+      : 0;
 
   return (
     <tr
@@ -423,9 +480,7 @@ function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowPr
         )}
         <span
           className={`inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums ${
-            isPending
-              ? 'bg-amber-100 text-amber-900'
-              : 'bg-slate-100 text-slate-500'
+            isPending ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-500'
           }`}
         >
           {item.id}
@@ -452,7 +507,8 @@ function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowPr
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-amber-900/85">
-                  Запрашиваем наличие и цену. После подбора позиция попадёт в расчёт и обновлённый счёт.
+                  Запрашиваем наличие и цену. После подбора позиция попадёт в расчёт и обновлённый
+                  счёт.
                 </p>
               </div>
             </div>
@@ -484,6 +540,15 @@ function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowPr
                   <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                     Подобрано
                   </span>
+                  {hasDifferentNaming && (
+                    <span
+                      title="Наименование поставщика отличается от формулировки в вашей заявке — соответствие параметров проверено менеджером"
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                    >
+                      <ArrowLeftRight className="h-2.5 w-2.5 text-slate-400" />
+                      Сопоставлено с каталогом
+                    </span>
+                  )}
                   {item.isSimulatedMatch && (
                     <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200">
                       Демо-подбор
@@ -520,9 +585,27 @@ function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowPr
             <p className="text-[11px] text-amber-800/80">Ожидает цены</p>
           </div>
         ) : (
-          <span className="font-mono text-[14px] font-bold tabular-nums text-slate-900">
-            {formatRub(item.lineTotalKopecks)}
-          </span>
+          <div className="flex flex-col items-end">
+            <span className="font-mono text-[14px] font-bold tabular-nums text-slate-900">
+              {formatRub(item.lineTotalKopecks)}
+            </span>
+            {orderTotalKopecks > 0 && (
+              <div
+                className="no-print mt-1.5 flex items-center gap-1.5"
+                title={`Доля позиции в текущем итоге: ${costSharePct}%`}
+              >
+                <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-500/75"
+                    style={{ width: `${Math.max(6, costSharePct)}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[10px] tabular-nums text-slate-400">
+                  {costSharePct}%
+                </span>
+              </div>
+            )}
+          </div>
         )}
       </td>
 
@@ -549,7 +632,12 @@ function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowPr
   );
 }
 
-function MobileItemCard({ item, isHighlighted, copiedSku, onCopySku }: ItemRowProps) {
+function MobileItemCard({
+  item,
+  isHighlighted,
+  copiedSku,
+  onCopySku,
+}: ItemRowProps) {
   const isPending = item.status === 'pending';
   const sku = item.supplierSku;
 

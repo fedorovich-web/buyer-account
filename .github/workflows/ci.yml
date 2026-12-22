@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: Typecheck, Build, Test & Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Security audit
+        run: npm audit --omit=optional
+
+      - name: Typecheck & build client + server
+        run: npm run build
+
+      - name: Run unit & SQLite API integration tests
+        run: npm test

@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { ActivityFeedPanel } from './components/ActivityFeedPanel.js';
 import { InvoicePreviewModal } from './components/InvoicePreviewModal.js';
 import { LifecyclePanel } from './components/LifecyclePanel.js';
-import { OrderItemsSection } from './components/OrderItemsSection.js';
+import { OrderItemsSection, type JumpRequest } from './components/OrderItemsSection.js';
 import { SidebarPanel } from './components/SidebarPanel.js';
 import { StatusGuideModal } from './components/StatusGuideModal.js';
 import { TopMasthead } from './components/TopMasthead.js';
@@ -22,7 +22,7 @@ export function App() {
 
   const [isInvoicePreviewOpen, setInvoicePreviewOpen] = useState(false);
   const [isStatusGuideOpen, setStatusGuideOpen] = useState(false);
-  const [highlightedItemId, setHighlightedItemId] = useState<number | null>(null);
+  const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -36,16 +36,7 @@ export function App() {
   }, [toast]);
 
   const handleJumpToItem = useCallback((itemId: number) => {
-    const desktopRow = document.getElementById(`order-item-${itemId}`);
-    const mobileCard = document.getElementById(`order-item-mobile-${itemId}`);
-    const target =
-      desktopRow && desktopRow.offsetParent !== null ? desktopRow : mobileCard ?? desktopRow;
-
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setHighlightedItemId(itemId);
-    window.setTimeout(() => {
-      setHighlightedItemId((prev) => (prev === itemId ? null : prev));
-    }, 2400);
+    setJumpRequest((prev) => ({ itemId, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
   const handleInvoiceDownloaded = useCallback(() => {
@@ -119,7 +110,7 @@ export function App() {
             <div className="space-y-6 lg:col-span-8">
               <OrderItemsSection
                 order={order}
-                highlightedItemId={highlightedItemId}
+                jumpRequest={jumpRequest}
                 onNotify={showToast}
               />
               <ActivityFeedPanel
@@ -156,6 +147,7 @@ export function App() {
       {isInvoicePreviewOpen && order.invoice.isAvailable && (
         <InvoicePreviewModal
           invoice={order.invoice}
+          payerName={order.payer.name}
           onClose={() => setInvoicePreviewOpen(false)}
           onDownloadInvoice={handleInvoiceDownloaded}
         />

@@ -74,13 +74,17 @@ export function groupItemsByShippingEta(items: readonly OrderItem[]): ShippingGr
   return Array.from(groups.values());
 }
 
-export function buildSpecificationCsv(items: readonly OrderItem[]): string {
-  const escapeCell = (value: string | number | null): string => {
-    if (value === null || value === undefined) return '';
-    const str = String(value);
-    return /[;"\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-  };
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
 
+export function sanitizeCsvCell(value: string | number | null): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return String(value);
+
+  const safeStr = FORMULA_TRIGGER_RE.test(value.trimStart()) ? `'${value}` : value;
+  return /[;"\n\r]/.test(safeStr) ? `"${safeStr.replace(/"/g, '""')}"` : safeStr;
+}
+
+export function buildSpecificationCsv(items: readonly OrderItem[]): string {
   const headers = [
     '№',
     'Статус позиции',
@@ -116,7 +120,7 @@ export function buildSpecificationCsv(items: readonly OrderItem[]): string {
       totalRub,
       item.shippingEta ?? 'Уточняется после подбора',
     ]
-      .map(escapeCell)
+      .map(sanitizeCsvCell)
       .join(';');
   });
 

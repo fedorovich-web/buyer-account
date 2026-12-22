@@ -6,6 +6,7 @@ interface RawOrderSeed {
   number: string;
   paymentStatus: string;
   currency: string;
+  totalKopecks: number;
   payer: {
     name: string;
     inn: string;
@@ -40,15 +41,16 @@ export function seedInitialOrder(
   db: DatabaseSync,
   options: { orderJsonPath: string; invoicePdfPath: string },
 ): void {
+  const raw = JSON.parse(readFileSync(resolve(options.orderJsonPath), 'utf-8')) as RawOrderSeed;
+
   const existing = db
     .prepare('SELECT id FROM orders WHERE number = ?')
-    .get('853933') as { id: number } | undefined;
+    .get(raw.number) as { id: number } | undefined;
 
   if (existing) {
     return;
   }
 
-  const raw = JSON.parse(readFileSync(resolve(options.orderJsonPath), 'utf-8')) as RawOrderSeed;
   const pdfSizeBytes = statSync(resolve(options.invoicePdfPath)).size;
 
   db.exec('BEGIN');
@@ -91,6 +93,8 @@ export function seedInitialOrder(
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
+    let computedSumKopecks = 0;
+
     for (const item of raw.items) {
       if (item.status === 'matched') {
         if (item.unitPriceKopecks === null || item.lineTotalKopecks === null) {
@@ -101,6 +105,7 @@ export function seedInitialOrder(
             `Seed invariant failed: item #${item.id} total mismatch (${item.quantity} * ${item.unitPriceKopecks} !== ${item.lineTotalKopecks})`,
           );
         }
+        computedSumKopecks += item.lineTotalKopecks;
       }
 
       insertItem.run(
@@ -118,6 +123,12 @@ export function seedInitialOrder(
       );
     }
 
+    if (computedSumKopecks !== raw.totalKopecks) {
+      throw new Error(
+        `Seed invariant failed: matched sum ${computedSumKopecks} !== order totalKopecks ${raw.totalKopecks}`,
+      );
+    }
+
     db.prepare(`
       INSERT INTO order_invoices (
         order_id, invoice_number, filename, file_size_bytes, is_training, note
@@ -132,20 +143,23 @@ export function seedInitialOrder(
     );
 
     const insertEvent = db.prepare(`
-      INSERT INTO order_events (order_id, occurred_at_label, actor, title, detail, tone)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO order_events (
+        order_id, event_kind, occurred_at_label, occurred_at_iso, actor, title, detail, tone
+      ) VALUES (?, 'system', ?, ?, ?, ?, ?, ?)
     `);
 
     const seedEvents = [
       [
         '19 дек, 09:40',
+        '2026-12-19T09:40:00+03:00',
         'Учётная система',
-        'Заявка №853933 принята в обработку',
-        'Получено 10 позиций от ООО Учебный покупатель.',
+        `Заявка №${raw.number} принята в обработку`,
+        `Получено ${raw.items.length} позиций от ${raw.payer.name}.`,
         'neutral',
       ],
       [
         '19 дек, 10:15',
+        '2026-12-19T10:15:00+03:00',
         'Менеджер подбора',
         'Начат подбор товаров у поставщиков',
         'Запрошены остатки и актуальные цены по номенклатуре НПВХ/ПВХ.',
@@ -153,6 +167,7 @@ export function seedInitialOrder(
       ],
       [
         '19 дек, 14:20',
+        '2026-12-19T14:20:00+03:00',
         'Менеджер подбора',
         'Подобрано 9 из 10 позиций',
         'Позиция №10 (Тройник DN160/110 45°, 4 шт.) ожидает подтверждения цены и наличия.',
@@ -160,15 +175,16 @@ export function seedInitialOrder(
       ],
       [
         '19 дек, 14:35',
+        '2026-12-19T14:35:00+03:00',
         'Биллинг · Счёт',
-        'Сформирован предварительный счёт DEMO-853933',
+        `Сформирован предварительный счёт ${raw.invoice.number}`,
         'Включены 9 оценённых позиций на сумму 131 786 ₽. Доступен для скачивания в PDF.',
         'info',
       ],
     ] as const;
 
-    for (const [ts, actor, title, detail, tone] of seedEvents) {
-      insertEvent.run(orderId, ts, actor, title, detail, tone);
+    for (const [label, iso, actor, title, detail, tone] of seedEvents) {
+      insertEvent.run(orderId, label, iso, actor, title, detail, tone);
     }
 
     db.exec('COMMIT');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   CalendarClock,
   Check,
@@ -66,12 +66,12 @@ export function TopMasthead({
 }: TopMastheadProps) {
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
   const tabListRef = useRef<HTMLDivElement | null>(null);
-  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  const tabRefs = useRef<Map<ScenarioId, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     const centerActiveTab = () => {
       const container = tabListRef.current;
-      const tab = activeTabRef.current;
+      const tab = tabRefs.current.get(activeScenario);
       if (!container || !tab || container.scrollWidth <= container.clientWidth) return;
       const targetLeft = tab.offsetLeft - (container.clientWidth - tab.clientWidth) / 2;
       container.scrollLeft = Math.max(0, targetLeft);
@@ -97,14 +97,43 @@ export function TopMasthead({
     window.setTimeout(() => setCopiedOrderNum(false), 1800);
   };
 
+  const handleTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') {
+      nextIndex = (index + 1) % SCENARIOS.length;
+    } else if (e.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + SCENARIOS.length) % SCENARIOS.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = SCENARIOS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const targetScenario = SCENARIOS[nextIndex];
+      if (targetScenario) {
+        onSelectScenario(targetScenario.id);
+        tabRefs.current.get(targetScenario.id)?.focus();
+      }
+    }
+  };
+
   return (
     <div className="relative">
+      {isRefreshing && (
+        <div
+          aria-hidden="true"
+          className="no-print fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-gradient-to-r from-blue-500 via-cyan-300 to-blue-500"
+        />
+      )}
+
       <header className="masthead-surface pb-20 text-white">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 border-b border-white/10 py-4">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-lg shadow-blue-600/25 ring-1 ring-white/20">
+              <div className="no-print flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-lg shadow-blue-600/25 ring-1 ring-white/20">
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
                   <path
                     d="M5 6.5C5 5.67157 5.67157 5 6.5 5H13.5C16.2614 5 18.5 7.23858 18.5 10C18.5 12.7614 16.2614 15 13.5 15H9V18.5C9 18.7761 8.77614 19 8.5 19H6.5C5.67157 19 5 18.3284 5 17.5V6.5ZM9 8.5V11.5H13.25C14.0784 11.5 14.75 10.8284 14.75 10C14.75 9.17157 14.0784 8.5 13.25 8.5H9Z"
@@ -257,9 +286,6 @@ export function TopMasthead({
                   <Layers className="h-3.5 w-3.5 text-blue-400" />
                   Демо-состояния заявки
                 </span>
-                {isRefreshing && (
-                  <span className="text-[11px] text-slate-400">Обновление...</span>
-                )}
               </div>
               <p className="text-xs text-slate-300/90">{order.scenario.description}</p>
             </div>
@@ -270,16 +296,24 @@ export function TopMasthead({
               aria-label="Переключатель состояний заявки"
               className="relative -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 lg:grid lg:grid-cols-6 lg:overflow-visible"
             >
-              {SCENARIOS.map((scenario) => {
+              {SCENARIOS.map((scenario, index) => {
                 const isActive = scenario.id === activeScenario;
                 return (
                   <button
                     key={scenario.id}
-                    ref={isActive ? activeTabRef : undefined}
+                    ref={(el) => {
+                      if (el) {
+                        tabRefs.current.set(scenario.id, el);
+                      } else {
+                        tabRefs.current.delete(scenario.id);
+                      }
+                    }}
                     role="tab"
                     type="button"
+                    tabIndex={isActive ? 0 : -1}
                     aria-selected={isActive}
                     onClick={() => onSelectScenario(scenario.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, index)}
                     className={`flex shrink-0 cursor-pointer flex-col items-start rounded-xl px-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:shrink ${
                       isActive
                         ? 'bg-white text-slate-950 shadow-lg shadow-black/25'
@@ -322,7 +356,7 @@ export function TopMasthead({
       </header>
 
       {/* Overlapping 4-Card Executive KPI Bento Strip */}
-      <div className="mx-auto -mt-12 max-w-[1320px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto -mt-12 max-w-[1320px] px-4 sm:px-6 lg:px-8 print:mt-4">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           {/* KPI 1: Matching Progress Ring */}
           <div className="kpi-elevated flex items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5">
@@ -338,7 +372,12 @@ export function TopMasthead({
                 {order.pendingCount > 0 ? (
                   <span className="font-medium text-amber-700">
                     {order.pendingCount}{' '}
-                    {pluralizeRu(order.pendingCount, 'позиция в работе', 'позиции в работе', 'позиций в работе')}
+                    {pluralizeRu(
+                      order.pendingCount,
+                      'позиция в работе',
+                      'позиции в работе',
+                      'позиций в работе',
+                    )}
                   </span>
                 ) : (
                   <span className="font-medium text-emerald-700">Все позиции подобраны</span>
@@ -445,7 +484,8 @@ export function TopMasthead({
             ) : (
               <div className="mt-1">
                 <p className="text-lg font-bold text-slate-900">
-                  2 волны <span className="text-sm font-medium text-slate-500">(2–3 и 5–7 дн.)</span>
+                  2 волны{' '}
+                  <span className="text-sm font-medium text-slate-500">(2–3 и 5–7 дн.)</span>
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {order.shippingGroups.map((g) => `${g.itemCount} поз.`).join(' + ')} после оплаты
@@ -470,7 +510,7 @@ export function TopMasthead({
             </div>
 
             {order.invoice.isAvailable ? (
-              <div className="mt-2 flex items-center gap-2">
+              <div className="no-print mt-2 flex items-center gap-2">
                 <a
                   href={order.invoice.downloadUrl}
                   download={order.invoice.filename}

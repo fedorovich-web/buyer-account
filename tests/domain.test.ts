@@ -5,6 +5,7 @@ import {
   formatFileSize,
   formatRub,
   pluralizeRu,
+  sanitizeCsvCell,
 } from '../shared/money.js';
 import {
   DEFAULT_SCENARIO_ID,
@@ -64,6 +65,14 @@ describe('Shared currency & formatting helpers', () => {
       },
     ]);
     expect(total).toBe(300000);
+  });
+
+  it('neutralizes CSV formula injection triggers (=, +, -, @)', () => {
+    expect(sanitizeCsvCell('=CMD|\' /C calc\'!A0')).toBe('\'=CMD|\' /C calc\'!A0');
+    expect(sanitizeCsvCell('+79990000000')).toBe('\'+79990000000');
+    expect(sanitizeCsvCell('-100;200')).toBe('"\'-100;200"');
+    expect(sanitizeCsvCell('@SUM(A1:A10)')).toBe('\'@SUM(A1:A10)');
+    expect(sanitizeCsvCell('Труба ПВХ DN110')).toBe('Труба ПВХ DN110');
   });
 
   it('builds UTF-8 BOM CSV with clear pending item text', () => {

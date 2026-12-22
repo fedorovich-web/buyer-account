@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { ArrowRight, CreditCard, Database, GitBranch, Layers, X } from 'lucide-react';
 import { PAYMENT_STATUS_CONFIG, PROCESSING_STATUS_CONFIG } from '../../shared/statuses.js';
 import type { PaymentStatusId, ProcessingStatusId } from '../../shared/types.js';
+import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
 interface StatusGuideModalProps {
   onClose: () => void;
@@ -19,13 +20,8 @@ const PROCESSING_ORDER: readonly ProcessingStatusId[] = [
 const PAYMENT_ORDER: readonly PaymentStatusId[] = ['not_issued', 'unpaid', 'paid'];
 
 export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(dialogRef, onClose);
 
   return (
     <div
@@ -36,6 +32,8 @@ export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -57,7 +55,7 @@ export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Закрыть окно"
-            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <X className="h-4 w-4" />
           </button>
@@ -156,7 +154,7 @@ export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
               <code className="font-mono text-[11px]">order_items</code>,{' '}
               <code className="font-mono text-[11px]">order_invoices</code>,{' '}
               <code className="font-mono text-[11px]">order_events</code>). Скачивание PDF-счёта
-              проходит через REST API и фиксируется в аудит-логе БД.
+              и сообщения менеджеру проходят через REST API и фиксируются в аудит-логе БД.
             </p>
           </div>
         </div>
@@ -165,7 +163,7 @@ export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+            className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             Закрыть
           </button>

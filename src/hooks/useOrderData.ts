@@ -29,6 +29,14 @@ export function useOrderData(): UseOrderDataResult {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    const onPopState = () => {
+      setScenarioId(readScenarioFromUrl());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     setIsRefreshing(true);
     setError(null);
@@ -50,14 +58,17 @@ export function useOrderData(): UseOrderDataResult {
   }, [scenarioId, reloadNonce]);
 
   const selectScenario = useCallback((next: ScenarioId) => {
-    setScenarioId(next);
-    const url = new URL(window.location.href);
-    if (next === DEFAULT_SCENARIO_ID) {
-      url.searchParams.delete('state');
-    } else {
-      url.searchParams.set('state', next);
-    }
-    window.history.replaceState({}, '', url.toString());
+    setScenarioId((prev) => {
+      if (prev === next) return prev;
+      const url = new URL(window.location.href);
+      if (next === DEFAULT_SCENARIO_ID) {
+        url.searchParams.delete('state');
+      } else {
+        url.searchParams.set('state', next);
+      }
+      window.history.pushState({}, '', url.toString());
+      return next;
+    });
   }, []);
 
   const refresh = useCallback(() => {

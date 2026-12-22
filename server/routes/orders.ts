@@ -9,13 +9,14 @@ interface OrderRoutesDeps {
   repo: OrderRepository;
   invoicePdfPath: string;
   startedAtMs: number;
+  commentRateLimitMax: number;
 }
 
 export async function registerOrderRoutes(
   app: FastifyInstance,
   deps: OrderRoutesDeps,
 ): Promise<void> {
-  const { repo, invoicePdfPath, startedAtMs } = deps;
+  const { repo, invoicePdfPath, startedAtMs, commentRateLimitMax } = deps;
 
   app.get('/api/v1/health', async (): Promise<HealthResponse> => ({
     status: 'ok',
@@ -126,6 +127,12 @@ export async function registerOrderRoutes(
   }>(
     '/api/v1/orders/:number/comments',
     {
+      config: {
+        rateLimit: {
+          max: commentRateLimitMax,
+          timeWindow: '1 minute',
+        },
+      },
       schema: {
         body: {
           type: 'object',
