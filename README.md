@@ -38,36 +38,38 @@ npm test
 
 | Слой | Стек | Назначение и причина выбора |
 | --- | --- | --- |
-| **Frontend** | React 19, TypeScript (`strict`), Vite 6, Tailwind CSS v4, Lucide React | Типобезопасный UI без лишнего runtime; `tabular-nums` для выравнивания цен и артикулов; адаптивная вёрстка (таблица на десктопе, карточки на мобильных без горизонтального скролла). |
-| **Backend** | Node.js 24, Fastify 5, `@fastify/static` | Быстрый HTTP-сервер со строгой типизацией и тестированием маршрутов через `app.inject()`. В production один процесс отдаёт REST API и статический SPA. |
-| **База данных** | SQLite 3 (`node:sqlite`, WAL, `PRAGMA foreign_keys = ON`) | Реляционное хранилище без внешних сервисов и `node-gyp`: нормализованная схема из 4 таблиц, транзакционный идемпотентный сидинг из `order.json` и аудит-лог скачиваний счёта. |
-| **Общий домен** | `shared/` (TypeScript) | Единый источник правды между клиентом и сервером: типы контрактов, машина статусов и целочисленная арифметика в копейках без ошибок float. |
-| **Тесты** | Vitest | 13 тестов: денежная арифметика, переходы статусов, интеграционные тесты REST API с SQLite, проверка PDF-потока, CSV и отсутствия конфликтов статики. |
+| **Frontend** | React 19, TypeScript (`strict`), Vite 6, Tailwind CSS v4, Lucide React, `@fontsource-variable` | Типобезопасный UI без лишнего runtime; self-hosted шрифты (`Inter`, `JetBrains Mono`) без внешних запросов; `tabular-nums` для выравнивания цен и артикулов; адаптивная вёрстка (таблица на десктопе, карточки на мобильных). |
+| **Backend** | Node.js 24, Fastify 5 (`@fastify/static`, `@fastify/compress`, `@fastify/rate-limit`) | Быстрый HTTP-сервер со строгим CSP (`default-src 'self'`), Brotli/Gzip сжатием, rate-limiting и тестированием маршрутов через `app.inject()`. |
+| **База данных** | SQLite 3 (`node:sqlite`, WAL, `PRAGMA foreign_keys = ON`, `user_version` миграции) | Нормализованная схема из 4 таблиц без `node-gyp`, идемпотентный транзакционный сидинг из `order.json`, аудит скачиваний счёта и хранение сообщений менеджеру. |
+| **Общий домен** | `shared/` + `server/domain/` (TypeScript) | Единый источник правды для контрактов, машины статусов, проекции сценариев и целочисленной арифметики в копейках (плюс защита от CSV Formula Injection). |
+| **Тесты и CI** | Vitest 5 + GitHub Actions | 18 тестов: денежная арифметика, CSV-санитизация, переходы статусов, автомиграция SQLite, интеграционные тесты REST API, PDF-поток, CSP и rate-limit. |
 
 ### Структура проекта
 
 ```text
-shared/                  # Контракты API, машина статусов, целочисленная арифметика (копейки)
+shared/                        # Контракты API, машина статусов, арифметика в копейках, CSV
 server/
-  db/schema.ts           # DDL SQLite: orders, order_items, order_invoices, order_events
-  db/seed.ts             # Идемпотентный транзакционный сидинг из order.json
-  db/repository.ts       # Типизированный репозиторий с runtime-маппингом строк БД
-  routes/orders.ts       # REST API: health, orders, скачивание PDF, экспорт CSV
-  app.ts                 # Фабрика Fastify-приложения + раздача SPA в production
-  index.ts               # Точка входа с graceful shutdown
+  db/schema.ts                 # DDL SQLite (orders, order_items, order_invoices, order_events) + автомиграции
+  db/seed.ts                   # Идемпотентный сидинг с проверкой инвариантов сумм
+  db/repository.ts             # Чистый SQL-слой доступа к данным
+  domain/orderProjection.ts    # Проекция демо-состояний и бизнес-подсказок покупателю
+  routes/orders.ts             # REST API: health, orders, PDF download, CSV export, comments
+  app.ts                       # Fastify + CSP, Brotli/Gzip, Rate Limit и раздача SPA
+  index.ts                     # Точка входа с graceful shutdown
 src/
-  api/ordersClient.ts    # Fetch-клиент с AbortSignal и обработкой ошибок
-  hooks/useOrderData.ts  # Синхронизация состояния с API и query-параметром ?state=
-  components/            # TopMasthead, LifecyclePanel, OrderItemsSection, SidebarPanel, модалки
-tests/                   # domain.test.ts + api.test.ts
+  api/ordersClient.ts          # Типизированный fetch-клиент
+  hooks/                       # useOrderData (?state= + history) и useDialogFocus (focus-trap)
+  components/                  # TopMasthead, LifecyclePanel, OrderItemsSection, SidebarPanel, ActivityFeedPanel, модалки
+tests/                         # domain.test.ts + api.test.ts (18 тестов)
 ```
 
 ### API-эндпоинты
 
 - `GET /api/v1/health` — проверка готовности сервиса и SQLite (`status`, `database`, `ordersCount`, `uptimeSeconds`).
 - `GET /api/v1/orders/:number?state=<scenario>` — получение карточки заявки, позиций, пересчитанных итогов, волн отгрузки, счёта и истории событий из SQLite.
-- `GET /api/v1/orders/:number/invoices/:invoiceNumber/download` — отдача PDF (`application/pdf`, `Content-Disposition: attachment`) с фиксацией события скачивания в `order_events` и счётчиком `download_count` (с защитой от дублей при `HEAD`/Range/повторных кликах). Параметр `?disposition=inline` используется для предпросмотра в модальном окне.
-- `GET /api/v1/orders/:number/specification.csv?state=<scenario>` — выгрузка спецификации в CSV (UTF-8 BOM, разделитель `;` для корректного открытия в Excel).
+- `GET /api/v1/orders/:number/invoices/:invoiceNumber/download` — отдача PDF (`application/pdf`, `Content-Disposition: attachment`) с идемпотентной фиксацией скачивания в `order_events` и счётчиком `download_count` (`?disposition=inline` — для предпросмотра).
+- `GET /api/v1/orders/:number/specification.csv?state=<scenario>` — выгрузка спецификации в CSV (UTF-8 BOM, разделитель `;`, защита от formula injection).
+- `POST /api/v1/orders/:number/comments` — отправка сообщения менеджеру по заявке с JSON Schema валидацией, rate-limiting и сохранением в SQLite.
 
 ---
 
@@ -171,4 +173,4 @@ docker run --rm -p 8080:80 buyer-account
 - Все реквизиты и суммы вымышленные; счёт не предназначен для реальных платежей.
 
 ### Использование AI
-AI-инструменты использовались для ускорения вёрстки компонентов, написания тестов и структурирования документации. Доменная модель статусов, схема SQLite, целочисленная арифметика, аудит кода (`tsc --noEmit`, 0 небезопасных кастов, 13 проходящих тестов) и ручная проверка интерфейса в браузере (десктоп и мобильный вид) выполнены и проверены самостоятельно.
+AI-инструменты использовались для ускорения вёрстки компонентов, написания тестов и структурирования документации. Доменная модель статусов, схема SQLite, целочисленная арифметика, аудит кода (`tsc --noEmit`, `npm audit` — 0 уязвимостей, 0 небезопасных кастов, 18 проходящих тестов) и ручная проверка интерфейса в браузере (десктоп и мобильный вид) выполнены и проверены самостоятельно.
