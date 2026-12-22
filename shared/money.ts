@@ -1,9 +1,5 @@
-import type { OrderViewModel } from './types';
+import type { OrderItem, ShippingGroup } from './types.js';
 
-/**
- * Formats integer kopecks into Russian currency representation without floating-point drift.
- * Example: 13178600 -> "131 786 ₽" (or "131 786,00 ₽" when alwaysShowKopecks=true).
- */
 export function formatRub(
   kopecks: number,
   options: { alwaysShowKopecks?: boolean } = {},
@@ -14,23 +10,23 @@ export function formatRub(
   const rubles = Math.trunc(absKopecks / 100);
   const remKopecks = absKopecks % 100;
 
-  const formattedRubles = rubles
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
-
+  const formattedRubles = rubles.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
   const sign = isNegative ? '−' : '';
 
   if (alwaysShowKopecks || remKopecks > 0) {
-    const paddedKopecks = remKopecks.toString().padStart(2, '0');
-    return `${sign}${formattedRubles},${paddedKopecks}\u00A0₽`;
+    return `${sign}${formattedRubles},${remKopecks.toString().padStart(2, '0')}\u00A0₽`;
   }
 
   return `${sign}${formattedRubles}\u00A0₽`;
 }
 
-/**
- * Russian pluralization helper: pluralizeRu(9, 'позиция', 'позиции', 'позиций') -> 'позиций'
- */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} Б`;
+  const kb = Math.round(bytes / 1024);
+  if (kb < 1024) return `${kb} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+}
+
 export function pluralizeRu(
   count: number,
   one: string,
@@ -46,18 +42,43 @@ export function pluralizeRu(
   return many;
 }
 
-/**
- * Generates an Excel-compatible UTF-8 CSV (with BOM and semicolon separator for Russian locale)
- * for downloading the current order specification.
- */
-export function buildSpecificationCsv(order: OrderViewModel): string {
-  const escapeCell = (val: string | number | null): string => {
-    if (val === null || val === undefined) return '';
-    const str = String(val);
-    if (/[;"\n\r]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
+export function computeMatchedTotalKopecks(items: readonly OrderItem[]): number {
+  return items.reduce((sum, item) => {
+    if (item.status === 'matched' && item.lineTotalKopecks !== null) {
+      return sum + item.lineTotalKopecks;
     }
-    return str;
+    return sum;
+  }, 0);
+}
+
+export function groupItemsByShippingEta(items: readonly OrderItem[]): ShippingGroup[] {
+  const groups = new Map<string, ShippingGroup>();
+
+  for (const item of items) {
+    if (item.status !== 'matched' || !item.shippingEta) continue;
+    const current = groups.get(item.shippingEta);
+    if (current) {
+      current.itemCount += 1;
+      current.totalQuantity += item.quantity;
+      current.subtotalKopecks += item.lineTotalKopecks ?? 0;
+    } else {
+      groups.set(item.shippingEta, {
+        eta: item.shippingEta,
+        itemCount: 1,
+        totalQuantity: item.quantity,
+        subtotalKopecks: item.lineTotalKopecks ?? 0,
+      });
+    }
+  }
+
+  return Array.from(groups.values());
+}
+
+export function buildSpecificationCsv(items: readonly OrderItem[]): string {
+  const escapeCell = (value: string | number | null): string => {
+    if (value === null || value === undefined) return '';
+    const str = String(value);
+    return /[;"\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   };
 
   const headers = [
@@ -73,12 +94,12 @@ export function buildSpecificationCsv(order: OrderViewModel): string {
     'Срок отгрузки',
   ];
 
-  const rows = order.items.map((item) => {
-    const priceRub =
+  const rows = items.map((item) => {
+    const unitRub =
       item.unitPriceKopecks !== null
         ? (item.unitPriceKopecks / 100).toFixed(2).replace('.', ',')
         : 'Уточняется';
-    const sumRub =
+    const totalRub =
       item.lineTotalKopecks !== null
         ? (item.lineTotalKopecks / 100).toFixed(2).replace('.', ',')
         : 'Не включена в итог';
@@ -91,8 +112,8 @@ export function buildSpecificationCsv(order: OrderViewModel): string {
       item.supplierSku ?? '—',
       item.quantity,
       item.unit,
-      priceRub,
-      sumRub,
+      unitRub,
+      totalRub,
       item.shippingEta ?? 'Уточняется после подбора',
     ]
       .map(escapeCell)

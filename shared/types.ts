@@ -18,6 +18,8 @@ export type ScenarioId =
   | 'paid_fulfillment'
   | 'completed';
 
+export type StatusTone = 'neutral' | 'info' | 'warning' | 'success';
+
 export interface PayerInfo {
   name: string;
   inn: string;
@@ -36,13 +38,14 @@ export interface SupplierInfo {
 export interface InvoiceInfo {
   number: string;
   filename: string;
-  url: string;
+  downloadUrl: string;
+  previewUrl: string;
   isTraining: boolean;
   note: string;
   isAvailable: boolean;
-  unavailableReason?: string;
+  unavailableReason: string | null;
   scopeNote: string;
-  fileSizeLabel: string;
+  fileSizeBytes: number;
 }
 
 export interface OrderItem {
@@ -56,27 +59,7 @@ export interface OrderItem {
   lineTotalKopecks: number | null;
   shippingEta: string | null;
   status: ItemStatus;
-  /** True only in demo scenarios that simulate matching item #10 beyond raw order.json */
   isSimulatedMatch?: boolean;
-}
-
-export interface RawOrderData {
-  number: string;
-  paymentStatus: string;
-  processedCount: number;
-  totalCount: number;
-  currency: string;
-  totalKopecks: number;
-  payer: PayerInfo;
-  invoice: {
-    number: string;
-    filename: string;
-    url: string;
-    isTraining: boolean;
-    note: string;
-  };
-  items: OrderItem[];
-  processingNote: string;
 }
 
 export interface ShippingGroup {
@@ -91,8 +74,8 @@ export interface OrderActivityEvent {
   timestamp: string;
   actor: string;
   title: string;
-  detail?: string;
-  tone: 'neutral' | 'info' | 'success' | 'warning';
+  detail: string | null;
+  tone: StatusTone;
 }
 
 export interface BuyerGuidance {
@@ -132,4 +115,15 @@ export interface OrderViewModel {
   shippingGroups: ShippingGroup[];
   guidance: BuyerGuidance;
   timeline: OrderActivityEvent[];
+  meta: {
+    dataSource: 'sqlite';
+    invoiceDownloadCount: number;
+  };
+}
+
+export interface HealthResponse {
+  status: 'ok';
+  database: 'sqlite';
+  ordersCount: number;
+  uptimeSeconds: number;
 }

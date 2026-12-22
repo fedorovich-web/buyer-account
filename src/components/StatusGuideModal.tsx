@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
-import { ArrowRight, CreditCard, GitBranch, Layers, X } from 'lucide-react';
-import { PAYMENT_STATUS_CONFIG, PROCESSING_STATUS_CONFIG } from '../domain/statuses';
-import type { PaymentStatusId, ProcessingStatusId } from '../domain/types';
+import { ArrowRight, CreditCard, Database, GitBranch, Layers, X } from 'lucide-react';
+import { PAYMENT_STATUS_CONFIG, PROCESSING_STATUS_CONFIG } from '../../shared/statuses.js';
+import type { PaymentStatusId, ProcessingStatusId } from '../../shared/types.js';
 
-interface StatusArchitectureModalProps {
+interface StatusGuideModalProps {
   onClose: () => void;
 }
 
-const PROCESSING_ORDER: ProcessingStatusId[] = [
+const PROCESSING_ORDER: readonly ProcessingStatusId[] = [
   'received',
   'sourcing',
   'partially_quoted',
@@ -16,9 +16,9 @@ const PROCESSING_ORDER: ProcessingStatusId[] = [
   'completed',
 ];
 
-const PAYMENT_ORDER: PaymentStatusId[] = ['not_issued', 'unpaid', 'paid'];
+const PAYMENT_ORDER: readonly PaymentStatusId[] = ['not_issued', 'unpaid', 'paid'];
 
-export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProps) {
+export function StatusGuideModal({ onClose }: StatusGuideModalProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -31,8 +31,8 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="status-arch-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs sm:p-6"
+      aria-labelledby="status-guide-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
@@ -45,11 +45,11 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
               <GitBranch className="h-4 w-4" />
             </div>
             <div>
-              <h2 id="status-arch-title" className="text-base font-semibold text-slate-900">
-                Модель статусов и переходов
+              <h2 id="status-guide-title" className="text-base font-semibold text-slate-900">
+                Модель статусов и архитектура данных
               </h2>
               <p className="text-xs text-slate-500">
-                Почему обработка заявки и оплата разделены на два независимых контура
+                Разделение обработки заявки и оплаты + хранение в SQLite
               </p>
             </div>
           </div>
@@ -64,25 +64,22 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
         </div>
 
         <div className="space-y-6 overflow-y-auto p-5 sm:p-6">
-          {/* Core Principle */}
-          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs leading-relaxed text-slate-700">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-relaxed text-slate-700">
             <p className="font-semibold text-slate-900">
               Ключевой принцип B2B-закупок: два ортогональных статуса
             </p>
             <p className="mt-1">
               В торговых компаниях подбор номенклатуры и расчёты с бухгалтерией движутся
-              асинхронно. Например, в учебном кейсе <span className="font-mono">№853933</span>{' '}
-              менеджер уже подобрал 9 из 10 позиций и выставил предварительный счёт, пока 10-я
-              позиция ищется у поставщиков. Сведение всего в один линейный статус скрывало бы либо
-              факт готовности счёта, либо незавершённый подбор.
+              независимо. В учебном кейсе <span className="font-mono">№853933</span> менеджер уже
+              подобрал 9 из 10 позиций и выпустил предварительный счёт, пока 10-я позиция ещё
+              ищется у поставщиков. Разделение контуров исключает потерю важного контекста.
             </p>
           </div>
 
-          {/* Track 1 */}
           <div>
             <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
               <Layers className="h-3.5 w-3.5 text-blue-600" />
-              Контур 1 — Обработка заявки (глазами покупателя)
+              Контур 1 — Обработка заявки
             </h3>
             <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
               {PROCESSING_ORDER.map((statusId) => {
@@ -122,11 +119,10 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
             </div>
           </div>
 
-          {/* Track 2 */}
           <div>
             <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
               <CreditCard className="h-3.5 w-3.5 text-emerald-600" />
-              Контур 2 — Статус оплаты (независимый финансовый трек)
+              Контур 2 — Статус оплаты
             </h3>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
               {PAYMENT_ORDER.map((payId) => {
@@ -134,7 +130,7 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
                 return (
                   <div
                     key={payId}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
                   >
                     <p className="text-xs font-semibold text-slate-900">{cfg.label}</p>
                     <code className="mt-0.5 inline-block font-mono text-[10px] text-slate-500">
@@ -148,6 +144,21 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
               })}
             </div>
           </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-4 text-xs leading-relaxed text-slate-600">
+            <p className="flex items-center gap-1.5 font-semibold text-slate-900">
+              <Database className="h-3.5 w-3.5 text-emerald-600" />
+              Серверная часть: Fastify + SQLite (node:sqlite)
+            </p>
+            <p className="mt-1">
+              Заявка, товарные позиции, счета и журнал событий хранятся в нормализованной БД SQLite
+              (<code className="font-mono text-[11px]">orders</code>,{' '}
+              <code className="font-mono text-[11px]">order_items</code>,{' '}
+              <code className="font-mono text-[11px]">order_invoices</code>,{' '}
+              <code className="font-mono text-[11px]">order_events</code>). Скачивание PDF-счёта
+              проходит через REST API и фиксируется в аудит-логе БД.
+            </p>
+          </div>
         </div>
 
         <div className="flex justify-end border-t border-slate-100 bg-slate-50/80 px-5 py-3 sm:px-6">
@@ -156,7 +167,7 @@ export function StatusArchitectureModal({ onClose }: StatusArchitectureModalProp
             onClick={onClose}
             className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
-            Понятно
+            Закрыть
           </button>
         </div>
       </div>

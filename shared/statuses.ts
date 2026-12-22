@@ -1,4 +1,66 @@
-import type { PaymentStatusId, ProcessingStatusId } from './types';
+import type {
+  PaymentStatusId,
+  ProcessingStatusId,
+  ScenarioId,
+  ScenarioMeta,
+  StatusTone,
+} from './types.js';
+
+export const DEFAULT_SCENARIO_ID: ScenarioId = 'partially_quoted';
+
+export const SCENARIOS: readonly ScenarioMeta[] = [
+  {
+    id: 'received',
+    shortLabel: '1. Получена',
+    pillLabel: '0 / 10 · без счёта',
+    description:
+      'Заявка зарегистрирована в системе — подбор товаров ещё не начат, цены и счёт не сформированы.',
+    isSourceDataset: false,
+  },
+  {
+    id: 'sourcing',
+    shortLabel: '2. Подбор',
+    pillLabel: '5 / 10 · в работе',
+    description:
+      'Менеджер подобрал половину позиций; промежуточная оценка уже видна, счёт готовится.',
+    isSourceDataset: false,
+  },
+  {
+    id: 'partially_quoted',
+    shortLabel: '3. Частично подобрана',
+    pillLabel: '9 / 10 · SQLite / order.json',
+    description:
+      'Исходные данные заявки №853933 из SQLite: 9 позиций подобраны (131 786 ₽), 1 ожидает подбора, предварительный счёт готов.',
+    isSourceDataset: true,
+  },
+  {
+    id: 'quoted',
+    shortLabel: '4. Все подобраны',
+    pillLabel: '10 / 10 · к оплате',
+    description:
+      'Демо-переход: позиция №10 подобрана, итог пересчитан, требуется оплата счёта покупателем.',
+    isSourceDataset: false,
+  },
+  {
+    id: 'paid_fulfillment',
+    shortLabel: '5. Оплачена · Отгрузка',
+    pillLabel: 'Оплачено · сборка',
+    description:
+      'Оплата подтверждена, заказ комплектуется на складе двумя партиями по срокам отгрузки.',
+    isSourceDataset: false,
+  },
+  {
+    id: 'completed',
+    shortLabel: '6. Выполнена',
+    pillLabel: 'Отгружено · закрыта',
+    description: 'Все позиции отгружены покупателю, оплата и закрывающие документы проведены.',
+    isSourceDataset: false,
+  },
+] as const;
+
+export function isValidScenarioId(value: string | null | undefined): value is ScenarioId {
+  return typeof value === 'string' && SCENARIOS.some((s) => s.id === value);
+}
 
 export interface ProcessingStepDefinition {
   id: 'received' | 'sourcing' | 'quoted' | 'fulfillment' | 'completed';
@@ -7,13 +69,7 @@ export interface ProcessingStepDefinition {
   description: string;
 }
 
-/**
- * Five linear buyer-facing milestones for order processing.
- * Note: 'partially_quoted' maps to step index 2 ('quoted') with a partial-progress modifier,
- * so the buyer immediately sees that a commercial offer & preliminary invoice already exist
- * while remaining items are still being sourced.
- */
-export const PROCESSING_STEPS: ProcessingStepDefinition[] = [
+export const PROCESSING_STEPS: readonly ProcessingStepDefinition[] = [
   {
     id: 'received',
     title: 'Заявка принята',
@@ -44,19 +100,19 @@ export const PROCESSING_STEPS: ProcessingStepDefinition[] = [
     shortTitle: 'Выполнена',
     description: 'Все позиции отгружены покупателю, закрывающие документы переданы.',
   },
-];
+] as const;
 
-export interface StatusPresentation {
+export interface ProcessingStatusPresentation {
   label: string;
   shortLabel: string;
-  tone: 'neutral' | 'info' | 'warning' | 'success';
+  tone: StatusTone;
   stepIndex: number;
   isPartialAtStep?: boolean;
   buyerExplanation: string;
-  allowedNext: ProcessingStatusId[];
+  allowedNext: readonly ProcessingStatusId[];
 }
 
-export const PROCESSING_STATUS_CONFIG: Record<ProcessingStatusId, StatusPresentation> = {
+export const PROCESSING_STATUS_CONFIG: Record<ProcessingStatusId, ProcessingStatusPresentation> = {
   received: {
     label: 'Заявка получена',
     shortLabel: 'Получена',
@@ -112,17 +168,12 @@ export const PROCESSING_STATUS_CONFIG: Record<ProcessingStatusId, StatusPresenta
 export interface PaymentStatusPresentation {
   label: string;
   shortLabel: string;
-  tone: 'neutral' | 'warning' | 'success';
+  tone: Extract<StatusTone, 'neutral' | 'warning' | 'success'>;
   description: string;
   stepIndex: number;
-  allowedNext: PaymentStatusId[];
+  allowedNext: readonly PaymentStatusId[];
 }
 
-/**
- * Independent payment track — intentionally decoupled from order processing.
- * In B2B procurement, an invoice can be issued (and even paid) while some positions
- * are still being sourced, or all positions can be matched while payment is still pending.
- */
 export const PAYMENT_STATUS_CONFIG: Record<PaymentStatusId, PaymentStatusPresentation> = {
   not_issued: {
     label: 'Счёт не сформирован',
@@ -136,7 +187,8 @@ export const PAYMENT_STATUS_CONFIG: Record<PaymentStatusId, PaymentStatusPresent
     label: 'Не оплачено',
     shortLabel: 'Ожидает оплаты',
     tone: 'warning',
-    description: 'Счёт сформирован и доступен для скачивания. Отгрузка запускается после поступления оплаты.',
+    description:
+      'Счёт сформирован и доступен для скачивания. Отгрузка запускается после поступления оплаты.',
     stepIndex: 1,
     allowedNext: ['paid'],
   },
@@ -154,4 +206,4 @@ export const PAYMENT_STEPS = [
   { id: 'not_issued' as const, title: 'Ожидает расчёта' },
   { id: 'unpaid' as const, title: 'Счёт выставлен' },
   { id: 'paid' as const, title: 'Оплачено' },
-];
+] as const;
