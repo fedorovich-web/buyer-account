@@ -108,11 +108,41 @@ describe('Fastify + SQLite Buyer Account API', () => {
     expect(res.headers['content-disposition']).toContain('invoice-demo.pdf');
     expect(res.rawPayload.subarray(0, 5).toString('utf-8')).toBe('%PDF-');
 
-    // Verify SQLite persisted download count + timeline audit entry
+    // Immediate second download within 2s is deduplicated in audit log
+    await app.inject({
+      method: 'GET',
+      url: '/api/v1/orders/853933/invoices/DEMO-853933/download',
+    });
+
+    // Verify SQLite persisted download count === 1 + timeline audit entry
     const after = await app.inject({ method: 'GET', url: '/api/v1/orders/853933' });
     const order = after.json<OrderViewModel>();
     expect(order.meta.invoiceDownloadCount).toBe(1);
     expect(order.timeline[0]?.title).toContain('DEMO-853933');
+  });
+
+  it('persists buyer comments via POST /api/v1/orders/853933/comments and validates input', async () => {
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders/853933/comments',
+      payload: { message: '   ' },
+    });
+    expect(invalid.statusCode).toBe(400);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders/853933/comments',
+      payload: { message: 'Можно аналог Sinikon для позиции №10?' },
+    });
+    expect(created.statusCode).toBe(201);
+    const createdBody = created.json<{ event: { kind: string; detail: string } }>();
+    expect(createdBody.event.kind).toBe('buyer_message');
+    expect(createdBody.event.detail).toBe('Можно аналог Sinikon для позиции №10?');
+
+    const after = await app.inject({ method: 'GET', url: '/api/v1/orders/853933' });
+    const order = after.json<OrderViewModel>();
+    expect(order.timeline[0]?.detail).toBe('Можно аналог Sinikon для позиции №10?');
+    expect(order.timeline[0]?.kind).toBe('buyer_message');
   });
 
   it('exports specification CSV with UTF-8 BOM and all 10 positions', async () => {

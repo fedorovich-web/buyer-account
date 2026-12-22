@@ -65,14 +65,21 @@ export function TopMasthead({
   onDownloadInvoice,
 }: TopMastheadProps) {
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
   const activeTabRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      inline: 'center',
-      block: 'nearest',
-    });
+    const centerActiveTab = () => {
+      const container = tabListRef.current;
+      const tab = activeTabRef.current;
+      if (!container || !tab || container.scrollWidth <= container.clientWidth) return;
+      const targetLeft = tab.offsetLeft - (container.clientWidth - tab.clientWidth) / 2;
+      container.scrollLeft = Math.max(0, targetLeft);
+    };
+
+    centerActiveTab();
+    window.addEventListener('resize', centerActiveTab);
+    return () => window.removeEventListener('resize', centerActiveTab);
   }, [activeScenario]);
 
   const procConfig = PROCESSING_STATUS_CONFIG[order.processingStatus];
@@ -80,7 +87,9 @@ export function TopMasthead({
   const progressPct = Math.round((order.matchedCount / order.totalCount) * 100);
   const ringRadius = 18;
   const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - progressPct / 100);
+  const matchedArc = ringCircumference * (progressPct / 100);
+  const pendingArc = ringCircumference - matchedArc;
+  const firstWave = order.shippingGroups[0];
 
   const handleCopyOrderNumber = () => {
     navigator.clipboard?.writeText(order.number).catch(() => {});
@@ -121,14 +130,16 @@ export function TopMasthead({
             </div>
 
             <div className="no-print flex shrink-0 items-center gap-2">
-              <span
+              <button
+                type="button"
+                onClick={onOpenStatusGuide}
                 title="Данные загружаются из SQLite через Fastify REST API"
-                className="hidden items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/25 md:inline-flex"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/25 transition hover:bg-emerald-500/20 md:inline-flex"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 <Database className="h-3 w-3" />
                 SQLite API
-              </span>
+              </button>
 
               <button
                 type="button"
@@ -254,9 +265,10 @@ export function TopMasthead({
             </div>
 
             <div
+              ref={tabListRef}
               role="tablist"
               aria-label="Переключатель состояний заявки"
-              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 lg:grid lg:grid-cols-6 lg:overflow-visible"
+              className="relative -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 lg:grid lg:grid-cols-6 lg:overflow-visible"
             >
               {SCENARIOS.map((scenario) => {
                 const isActive = scenario.id === activeScenario;
@@ -268,14 +280,20 @@ export function TopMasthead({
                     type="button"
                     aria-selected={isActive}
                     onClick={() => onSelectScenario(scenario.id)}
-                    className={`flex shrink-0 cursor-pointer flex-col items-start rounded-xl px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:shrink ${
+                    className={`flex shrink-0 cursor-pointer flex-col items-start rounded-xl px-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:shrink ${
                       isActive
                         ? 'bg-white text-slate-950 shadow-lg shadow-black/25'
-                        : 'bg-white/[0.04] text-slate-200 ring-1 ring-inset ring-white/10 hover:bg-white/[0.09] hover:text-white'
+                        : 'bg-slate-800/70 text-slate-100 ring-1 ring-inset ring-white/10 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-1.5">
-                      <span className="text-xs font-semibold">{scenario.shortLabel}</span>
+                      <span
+                        className={`text-xs font-semibold ${
+                          isActive ? 'text-slate-950' : 'text-slate-100'
+                        }`}
+                      >
+                        {scenario.shortLabel}
+                      </span>
                       {scenario.isSourceDataset && (
                         <span
                           className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
@@ -338,18 +356,33 @@ export function TopMasthead({
                   stroke="#E2E8F0"
                   strokeWidth="4.5"
                 />
-                <circle
-                  cx="22"
-                  cy="22"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={order.pendingCount > 0 ? '#10B981' : '#059669'}
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
-                  className="transition-all duration-500"
-                />
+                {order.pendingCount > 0 && order.matchedCount > 0 && (
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#F59E0B"
+                    strokeOpacity="0.45"
+                    strokeWidth="4.5"
+                    strokeDasharray={`${pendingArc} ${ringCircumference}`}
+                    strokeDashoffset={-matchedArc}
+                    className="transition-all duration-300"
+                  />
+                )}
+                {progressPct > 0 && (
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    stroke={order.pendingCount > 0 ? '#10B981' : '#059669'}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${matchedArc} ${ringCircumference}`}
+                    className="transition-all duration-300"
+                  />
+                )}
               </svg>
               <span className="absolute font-mono text-[11px] font-bold tabular-nums text-slate-700">
                 {progressPct}%
@@ -402,11 +435,11 @@ export function TopMasthead({
                 <p className="text-lg font-bold text-slate-400">Уточняются</p>
                 <p className="mt-1 text-xs text-slate-500">Зависят от наличия у поставщиков</p>
               </div>
-            ) : order.shippingGroups.length === 1 ? (
+            ) : order.shippingGroups.length === 1 && firstWave ? (
               <div className="mt-1">
-                <p className="text-lg font-bold text-slate-900">{order.shippingGroups[0]!.eta}</p>
+                <p className="text-lg font-bold text-slate-900">{firstWave.eta}</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Единая отгрузка по всем {order.shippingGroups[0]!.itemCount} позициям
+                  Единая отгрузка по всем {firstWave.itemCount} позициям
                 </p>
               </div>
             ) : (

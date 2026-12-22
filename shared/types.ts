@@ -76,6 +76,16 @@ export interface OrderActivityEvent {
   title: string;
   detail: string | null;
   tone: StatusTone;
+  kind?: 'system' | 'buyer_message';
+}
+
+export interface CreateCommentRequest {
+  message: string;
+  authorName?: string;
+}
+
+export interface CreateCommentResponse {
+  event: OrderActivityEvent;
 }
 
 export interface BuyerGuidance {

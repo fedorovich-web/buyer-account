@@ -56,14 +56,16 @@ function mapEventRow(row: SqlRecord): OrderActivityEvent {
     toneValue === 'info' || toneValue === 'warning' || toneValue === 'success'
       ? toneValue
       : 'neutral';
+  const actor = String(row.actor);
 
   return {
     id: `db-${String(row.id)}`,
     timestamp: String(row.occurred_at_label),
-    actor: String(row.actor),
+    actor,
     title: String(row.title),
     detail: row.detail === null ? null : String(row.detail),
     tone,
+    kind: actor.startsWith('Покупатель') ? 'buyer_message' : 'system',
   };
 }
 
@@ -363,6 +365,45 @@ export class OrderRepository {
       this.db.exec('ROLLBACK');
       throw err;
     }
+  }
+
+  addBuyerComment(
+    orderNumber: string,
+    message: string,
+    authorName?: string,
+  ): OrderActivityEvent | null {
+    const orderRow = this.db
+      .prepare('SELECT id FROM orders WHERE number = ?')
+      .get(orderNumber) as { id: number } | undefined;
+
+    if (!orderRow) return null;
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const timestamp = `Сегодня, ${hh}:${mm}`;
+    const trimmedAuthor = authorName?.trim();
+    const actor = trimmedAuthor ? `Покупатель · ${trimmedAuthor}` : 'Покупатель';
+    const title = 'Сообщение менеджеру';
+
+    const result = this.db
+      .prepare(
+        `
+        INSERT INTO order_events (order_id, occurred_at_label, actor, title, detail, tone)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .run(orderRow.id, timestamp, actor, title, message.trim(), 'info');
+
+    return {
+      id: `db-${String(result.lastInsertRowid)}`,
+      timestamp,
+      actor,
+      title,
+      detail: message.trim(),
+      tone: 'info',
+      kind: 'buyer_message',
+    };
   }
 
   getOrderView(

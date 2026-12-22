@@ -92,6 +92,17 @@ export function seedInitialOrder(
     `);
 
     for (const item of raw.items) {
+      if (item.status === 'matched') {
+        if (item.unitPriceKopecks === null || item.lineTotalKopecks === null) {
+          throw new Error(`Seed invariant failed: matched item #${item.id} is missing price`);
+        }
+        if (item.quantity * item.unitPriceKopecks !== item.lineTotalKopecks) {
+          throw new Error(
+            `Seed invariant failed: item #${item.id} total mismatch (${item.quantity} * ${item.unitPriceKopecks} !== ${item.lineTotalKopecks})`,
+          );
+        }
+      }
+
       insertItem.run(
         orderId,
         item.id,

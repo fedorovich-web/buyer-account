@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  ArrowDownLeft,
   Building2,
   Check,
   CheckCircle2,
   Clock3,
   Copy,
-  Database,
   Download,
   Eye,
   FileText,
-  History,
   Lock,
   Mail,
   MapPin,
@@ -23,12 +22,14 @@ interface SidebarPanelProps {
   order: OrderViewModel;
   onOpenInvoicePreview: () => void;
   onDownloadInvoice: () => void;
+  onJumpToItem: (itemId: number) => void;
 }
 
 export function SidebarPanel({
   order,
   onOpenInvoicePreview,
   onDownloadInvoice,
+  onJumpToItem,
 }: SidebarPanelProps) {
   const [copiedRequisites, setCopiedRequisites] = useState(false);
 
@@ -104,12 +105,22 @@ export function SidebarPanel({
                 <div className="text-xs leading-relaxed text-amber-950">
                   <p className="font-semibold">Почему итог ещё не окончательный?</p>
                   {order.pendingCount === 1 && firstPending ? (
-                    <p className="mt-1 text-amber-900/90">
-                      Позиция №{firstPending.id} («{firstPending.clientName}»,{' '}
-                      {firstPending.quantity} {firstPending.unit}) ожидает подбора и{' '}
-                      <span className="font-semibold">не включена в текущую сумму</span>. После её
-                      оценки итог увеличится, а мы выпустим обновлённый счёт.
-                    </p>
+                    <>
+                      <p className="mt-1 text-amber-900/90">
+                        Позиция №{firstPending.id} («{firstPending.clientName}»,{' '}
+                        {firstPending.quantity} {firstPending.unit}) ожидает подбора и{' '}
+                        <span className="font-semibold">не включена в текущую сумму</span>. После её
+                        оценки итог увеличится, а мы выпустим обновлённый счёт.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onJumpToItem(firstPending.id)}
+                        className="no-print mt-2 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-amber-900 underline decoration-amber-400 underline-offset-2 transition hover:text-amber-950"
+                      >
+                        <ArrowDownLeft className="h-3 w-3" />
+                        Показать позицию №{firstPending.id} в спецификации
+                      </button>
+                    </>
                   ) : (
                     <p className="mt-1 text-amber-900/90">
                       {order.pendingCount}{' '}
@@ -286,56 +297,6 @@ export function SidebarPanel({
             </p>
           )}
         </div>
-      </section>
-
-      {/* Card 3: Persisted SQLite Activity Timeline */}
-      <section
-        aria-label="История обработки заявки"
-        className="card-elevated rounded-2xl border border-slate-200/90 bg-white p-5"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <History className="h-3.5 w-3.5 text-slate-400" />
-            История событий
-          </h2>
-          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
-            <Database className="h-2.5 w-2.5" />
-            SQLite
-          </span>
-        </div>
-
-        <ol className="mt-3.5 space-y-3.5">
-          {order.timeline.map((event, idx) => (
-            <li key={event.id} className="relative flex gap-3">
-              {idx < order.timeline.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-[-14px] left-[5px] top-3.5 w-px bg-slate-200"
-                />
-              )}
-              <span
-                className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white ${
-                  event.tone === 'success'
-                    ? 'bg-emerald-500'
-                    : event.tone === 'warning'
-                      ? 'bg-amber-500'
-                      : event.tone === 'info'
-                        ? 'bg-blue-500'
-                        : 'bg-slate-400'
-                }`}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-slate-800">{event.title}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  {event.timestamp} · {event.actor}
-                </p>
-                {event.detail && (
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{event.detail}</p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
       </section>
     </aside>
   );

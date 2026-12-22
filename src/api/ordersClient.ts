@@ -1,4 +1,9 @@
-import type { OrderViewModel, ScenarioId } from '../../shared/types.js';
+import type {
+  CreateCommentRequest,
+  CreateCommentResponse,
+  OrderViewModel,
+  ScenarioId,
+} from '../../shared/types.js';
 
 export class ApiError extends Error {
   constructor(
@@ -8,6 +13,16 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+async function extractErrorMessage(response: Response): Promise<string> {
+  try {
+    const payload = (await response.json()) as { message?: string };
+    if (payload.message) return payload.message;
+  } catch {
+    // Fallback to HTTP status message
+  }
+  return `Ошибка сервера (${response.status})`;
 }
 
 export async function fetchOrder(
@@ -26,15 +41,31 @@ export async function fetchOrder(
   );
 
   if (!response.ok) {
-    let message = `Ошибка сервера (${response.status})`;
-    try {
-      const payload = (await response.json()) as { message?: string };
-      if (payload.message) message = payload.message;
-    } catch {
-      // Ignore JSON parse errors on non-JSON error payloads
-    }
-    throw new ApiError(message, response.status);
+    throw new ApiError(await extractErrorMessage(response), response.status);
   }
 
   return (await response.json()) as OrderViewModel;
+}
+
+export async function postOrderComment(
+  orderNumber: string,
+  payload: CreateCommentRequest,
+): Promise<CreateCommentResponse> {
+  const response = await fetch(
+    `/api/v1/orders/${encodeURIComponent(orderNumber)}/comments`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new ApiError(await extractErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as CreateCommentResponse;
 }

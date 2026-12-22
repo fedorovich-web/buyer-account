@@ -10,11 +10,16 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { formatRub, pluralizeRu } from '../../shared/money.js';
+import {
+  computeMatchedTotalKopecks,
+  formatRub,
+  pluralizeRu,
+} from '../../shared/money.js';
 import type { OrderItem, OrderViewModel } from '../../shared/types.js';
 
 interface OrderItemsSectionProps {
   order: OrderViewModel;
+  highlightedItemId: number | null;
   onNotify: (message: string) => void;
 }
 
@@ -27,10 +32,16 @@ function shippingBadgeStyle(eta: string | null): string {
   return 'bg-slate-100/90 text-slate-700 ring-slate-500/15';
 }
 
-export function OrderItemsSection({ order, onNotify }: OrderItemsSectionProps) {
+export function OrderItemsSection({
+  order,
+  highlightedItemId,
+  onNotify,
+}: OrderItemsSectionProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [copiedSku, setCopiedSku] = useState<string | null>(null);
+
+  const isFiltered = filter !== 'all' || query.trim().length > 0;
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -45,6 +56,19 @@ export function OrderItemsSection({ order, onNotify }: OrderItemsSectionProps) {
       );
     });
   }, [order.items, filter, query]);
+
+  const visibleSummary = useMemo(() => {
+    const matchedInView = filteredItems.filter((i) => i.status === 'matched');
+    const pendingInView = filteredItems.length - matchedInView.length;
+    const totalQty = filteredItems.reduce((sum, i) => sum + i.quantity, 0);
+    const matchedTotal = computeMatchedTotalKopecks(filteredItems);
+    return {
+      matchedCount: matchedInView.length,
+      pendingCount: pendingInView,
+      totalQty,
+      matchedTotal,
+    };
+  }, [filteredItems]);
 
   const progressPercent = Math.round((order.matchedCount / order.totalCount) * 100);
   const csvDownloadUrl = `/api/v1/orders/${encodeURIComponent(order.number)}/specification.csv?state=${encodeURIComponent(order.scenario.id)}`;
@@ -225,11 +249,54 @@ export function OrderItemsSection({ order, onNotify }: OrderItemsSectionProps) {
                   <DesktopItemRow
                     key={item.id}
                     item={item}
+                    isHighlighted={highlightedItemId === item.id}
                     copiedSku={copiedSku}
                     onCopySku={handleCopySku}
                   />
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-slate-200/90 bg-slate-50/90">
+                  <td colSpan={2} className="py-3.5 pl-6 pr-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-800">
+                        {isFiltered
+                          ? `Итого по фильтру (${filteredItems.length} из ${order.totalCount} поз.)`
+                          : `Итого по оценённым позициям (${visibleSummary.matchedCount} из ${order.totalCount})`}
+                      </span>
+                      {visibleSummary.pendingCount > 0 && (
+                        <span className="rounded-full bg-amber-100/90 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          + {visibleSummary.pendingCount}{' '}
+                          {pluralizeRu(
+                            visibleSummary.pendingCount,
+                            'поз. без цены',
+                            'поз. без цены',
+                            'поз. без цены',
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-3 text-right font-mono text-xs font-semibold tabular-nums text-slate-600 whitespace-nowrap">
+                    {visibleSummary.totalQty} шт.
+                  </td>
+                  <td className="py-3.5 px-3 text-right text-xs text-slate-400">—</td>
+                  <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                    {visibleSummary.matchedCount === 0 ? (
+                      <span className="text-xs font-semibold text-amber-900">Ожидает оценки</span>
+                    ) : (
+                      <span className="font-mono text-[15px] font-bold tabular-nums text-slate-950">
+                        {formatRub(visibleSummary.matchedTotal)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3.5 pl-3 pr-6 text-[11px] text-slate-500">
+                    {visibleSummary.pendingCount > 0
+                      ? 'Предварительная сумма'
+                      : 'Все строки учтены'}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
 
@@ -239,10 +306,34 @@ export function OrderItemsSection({ order, onNotify }: OrderItemsSectionProps) {
               <MobileItemCard
                 key={item.id}
                 item={item}
+                isHighlighted={highlightedItemId === item.id}
                 copiedSku={copiedSku}
                 onCopySku={handleCopySku}
               />
             ))}
+            <div className="flex items-center justify-between gap-3 bg-slate-50 px-4 py-3.5">
+              <div>
+                <p className="text-xs font-semibold text-slate-800">
+                  {isFiltered
+                    ? `По фильтру (${filteredItems.length} из ${order.totalCount})`
+                    : `По оценённым (${visibleSummary.matchedCount} из ${order.totalCount})`}
+                </p>
+                {visibleSummary.pendingCount > 0 && (
+                  <p className="text-[11px] font-medium text-amber-800">
+                    + {visibleSummary.pendingCount} поз. ожидает оценки
+                  </p>
+                )}
+              </div>
+              <div className="text-right">
+                {visibleSummary.matchedCount === 0 ? (
+                  <span className="text-xs font-semibold text-amber-900">Ожидает оценки</span>
+                ) : (
+                  <span className="font-mono text-base font-bold tabular-nums text-slate-950">
+                    {formatRub(visibleSummary.matchedTotal)}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </>
       )}
@@ -306,19 +397,24 @@ export function OrderItemsSection({ order, onNotify }: OrderItemsSectionProps) {
 
 interface ItemRowProps {
   item: OrderItem;
+  isHighlighted: boolean;
   copiedSku: string | null;
   onCopySku: (sku: string) => void;
 }
 
-function DesktopItemRow({ item, copiedSku, onCopySku }: ItemRowProps) {
+function DesktopItemRow({ item, isHighlighted, copiedSku, onCopySku }: ItemRowProps) {
   const isPending = item.status === 'pending';
+  const sku = item.supplierSku;
 
   return (
     <tr
-      className={`align-top transition-colors ${
-        isPending
-          ? 'bg-gradient-to-r from-amber-50/75 via-amber-50/35 to-white hover:from-amber-50'
-          : 'bg-white hover:bg-slate-50/75'
+      id={`order-item-${item.id}`}
+      className={`scroll-mt-24 align-top transition-colors ${
+        isHighlighted
+          ? 'bg-amber-100/80 ring-2 ring-inset ring-amber-400'
+          : isPending
+            ? 'bg-gradient-to-r from-amber-50/75 via-amber-50/35 to-white hover:from-amber-50'
+            : 'bg-white hover:bg-slate-50/75'
       }`}
     >
       <td className="relative py-4 pl-6 pr-2 text-center">
@@ -368,20 +464,20 @@ function DesktopItemRow({ item, copiedSku, onCopySku }: ItemRowProps) {
                   {item.supplierName}
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {item.supplierSku && (
+                  {sku && (
                     <button
                       type="button"
-                      onClick={() => onCopySku(item.supplierSku!)}
+                      onClick={() => onCopySku(sku)}
                       title="Скопировать артикул"
                       className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
                     >
-                      {copiedSku === item.supplierSku ? (
+                      {copiedSku === sku ? (
                         <>
                           <Check className="h-2.5 w-2.5 text-emerald-600" />
                           <span className="text-emerald-700">Скопировано</span>
                         </>
                       ) : (
-                        <>Арт. {item.supplierSku}</>
+                        <>Арт. {sku}</>
                       )}
                     </button>
                   )}
@@ -453,11 +549,21 @@ function DesktopItemRow({ item, copiedSku, onCopySku }: ItemRowProps) {
   );
 }
 
-function MobileItemCard({ item, copiedSku, onCopySku }: ItemRowProps) {
+function MobileItemCard({ item, isHighlighted, copiedSku, onCopySku }: ItemRowProps) {
   const isPending = item.status === 'pending';
+  const sku = item.supplierSku;
 
   return (
-    <article className={`relative p-4 ${isPending ? 'bg-amber-50/50 pl-5' : 'bg-white'}`}>
+    <article
+      id={`order-item-mobile-${item.id}`}
+      className={`relative scroll-mt-24 p-4 transition-colors ${
+        isHighlighted
+          ? 'bg-amber-100/80 pl-5 ring-2 ring-inset ring-amber-400'
+          : isPending
+            ? 'bg-amber-50/50 pl-5'
+            : 'bg-white'
+      }`}
+    >
       {isPending && (
         <span aria-hidden="true" className="absolute bottom-0 left-0 top-0 w-1 bg-amber-400" />
       )}
@@ -484,13 +590,13 @@ function MobileItemCard({ item, copiedSku, onCopySku }: ItemRowProps) {
           )}
         </div>
 
-        {item.supplierSku && (
+        {sku && (
           <button
             type="button"
-            onClick={() => onCopySku(item.supplierSku!)}
+            onClick={() => onCopySku(sku)}
             className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600"
           >
-            {copiedSku === item.supplierSku ? 'Скопировано' : item.supplierSku}
+            {copiedSku === sku ? 'Скопировано' : sku}
           </button>
         )}
       </div>

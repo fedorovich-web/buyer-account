@@ -119,4 +119,46 @@ export async function registerOrderRoutes(
 
     return reply.send(csv);
   });
+
+  app.post<{
+    Params: { number: string };
+    Body: { message?: unknown; authorName?: unknown };
+  }>(
+    '/api/v1/orders/:number/comments',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['message'],
+          additionalProperties: false,
+          properties: {
+            message: { type: 'string', minLength: 2, maxLength: 500 },
+            authorName: { type: 'string', maxLength: 80 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const rawMessage = typeof request.body.message === 'string' ? request.body.message.trim() : '';
+      const rawAuthor =
+        typeof request.body.authorName === 'string' ? request.body.authorName.trim() : undefined;
+
+      if (rawMessage.length < 2) {
+        return reply.code(400).send({
+          error: 'EMPTY_MESSAGE',
+          message: 'Введите сообщение длиной не менее 2 символов',
+        });
+      }
+
+      const event = repo.addBuyerComment(request.params.number, rawMessage, rawAuthor);
+      if (!event) {
+        return reply.code(404).send({
+          error: 'ORDER_NOT_FOUND',
+          message: `Заявка №${request.params.number} не найдена`,
+        });
+      }
+
+      return reply.code(201).send({ event });
+    },
+  );
 }
